@@ -1,23 +1,21 @@
-# Optional analysis tools
+# Selecting local tools
 
-Only the Python resolver is bundled. It uses Python 3.9 or later and the standard library. App-name discovery is designed for macOS; local files and directories can be inspected by path. Native Windows/Linux runtime acceptance is not established by the macOS checks.
+| Input | First useful check | Limits |
+| --- | --- | --- |
+| Complete source | Read the relevant entry point, dependencies and callers. Save a scoped manifest and cited interpretation. | Builds and package scripts are unnecessary. |
+| Packaged JavaScript or Electron | REA 7.2 reads the supplied JavaScript tree or ASAR. Check graph coverage, channel observations, handlers and the data destination. | Some calls are dynamic. A parse failure requires an explicit gap. |
+| Native Mach-O, PE or ELF | Choose the one relevant known function and use the REA Ghidra provider. | Pseudocode is recovered text. Names and types may be estimates. |
+| Android, managed code, other containers | Inventory the supplied file. Use available, authorized static readers such as JADX, Apktool or ILSpy for the relevant component. | These are agent choices outside the bundled adapter. Check actual availability. |
+| Existing report | Keep a redacted summary provided by the user separate from tool observations. | No automated assessment, remote endpoint or raw report import. |
 
-The agent selects tools already installed or connected. No single analysis engine is mandatory for every target.
+For a bundled app, the manifest covers metadata, the selected main executable and packaged JS when available. It never represents all resources, extensions and helpers. For source choose a small directory. The manifest lists exclusions. Select a narrower path if a symlink, special file, 20,000-file limit or 2 GiB size limit prevents a stable inventory. Compare the same scope across versions.
 
-| Component | Use |
-| --- | --- |
-| REA / reverse-engineer-anything | Connected native, managed or JavaScript analysis, depending on available operations |
-| Ghidra | Native static analysis and pseudocode |
-| radare2 / Rizin / ImHex | Focused binary, disassembly or format inspection |
-| JADX / Apktool | Android code versus resources/manifest |
-| ILSpy / dnSpyEx | Managed .NET code; debugger platform requirements vary |
-| Frida | Selected process/device instrumentation |
-| mitmproxy | Authorized runtime HTTP observation |
-| angr | Bounded symbolic execution with explicit assumptions |
-| LeanToken / SmokingGun / Flameox | Optional source retrieval, static complexity candidates and profiling |
+The local installer records the trusted runtime paths beside this skill in `local.json`. To verify an installation or diagnose a missing engine, run the scoped check.
 
-These projects retain their own authors, licenses and installation requirements. Their binaries, source, datasets and licenses are not bundled or relicensed here. Install only from the chosen project's authoritative distribution when the user has authorized that installation.
+```sh
+python3 -I -B "$S/scripts/reapf.py" doctor --work "$P"
+```
 
-Check the selected engine's supported backend versions rather than assuming the newest release is compatible. Record the actual versions in each analysis. CLI availability, MCP connection, successful analysis and platform/device acceptance are separate observations.
+The managed adapter uses the REA 7.2.0 CLI, a compatible Node runtime, Ghidra 12.2 and a full JDK 25 or newer. The local setup has been exercised on Apple silicon. Do not claim other combinations have been validated. The CLI saves complete Evidence locally and does not register a server. If real MCP tools already exist, use only the tools and input schemas the client exposes. Respect permission denials across all transports. Do not auto-upgrade or run every installed tool.
 
-Licensed tools, paid APIs, credentials and external services are optional and require their own access. REAPF supplies no license or account access.
+If the optional local engines are absent, source and manifest work remain available. For a native blocker, report exactly which prerequisite is absent. Keep existing evidence and avoid repeating an unchanged failing call.

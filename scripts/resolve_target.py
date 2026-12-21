@@ -9,13 +9,20 @@ import os
 from pathlib import Path
 import plistlib
 import sys
+import unicodedata
 from xml.parsers.expat import ExpatError
 
 sys.dont_write_bytecode = True
 
 
 def normalized(value: str) -> str:
-    return "".join(c for c in value.casefold() if c.isalnum())
+    # Accent marks and vowel signs can distinguish entirely different names.
+    return unicodedata.normalize("NFC", value.strip().casefold())
+
+
+def loose(value: str) -> str:
+    return "".join(c for c in normalized(value)
+                   if c.isalnum() or unicodedata.category(c).startswith("M"))
 
 
 def file_hint(path: Path) -> str:
@@ -106,11 +113,11 @@ def describe(path: Path, with_hash: bool) -> dict:
     return result
 
 
-def app_candidates(roots: list[Path], query: str) -> list[Path]:
+def app_candidates(roots: list[Path], query: str):
     exact, partial, seen = [], [], set()
     needle = normalized(Path(query).stem if query.lower().endswith(".app") else query)
     if not needle:
-        return []
+        return [], False
     for root in roots:
         try:
             entries = list(root.iterdir())
@@ -126,6 +133,8 @@ def app_candidates(roots: list[Path], query: str) -> list[Path]:
         for entry in entries:
             if entry.suffix.lower() != ".app" or not entry.is_dir():
                 continue
+            if entry.is_symlink():
+                continue
             key = str(entry.resolve())
             if key in seen:
                 continue
@@ -133,31 +142,49 @@ def app_candidates(roots: list[Path], query: str) -> list[Path]:
             name = normalized(entry.stem)
             if name == needle:
                 exact.append(entry)
-            elif needle in name:
+            elif loose(needle) and loose(needle) in loose(name):
                 partial.append(entry)
-    return sorted(exact or partial, key=lambda p: str(p).casefold())
+    return sorted(exact or partial, key=lambda p: str(p).casefold()), bool(exact)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", help="App name or exact local artifact path")
-    parser.add_argument("--search-root", action="append", default=[], help="App-name search root; replaces defaults, repeatable")
-    parser.add_argument("--sha256", action="store_true", help="Hash selected file payloads, never claim an entire bundle hash")
-    args = parser.parse_args()
-    supplied = Path(args.target).expanduser()
-    looks_like_path = supplied.is_absolute() or os.sep in args.target or args.target.startswith((".", "~"))
-    roots = [Path(p).expanduser() for p in args.search_root] if args.search_root else [Path("/Applications"), Path.home() / "Applications", Path("/System/Applications")]
-    candidates = [supplied] if supplied.exists() else [] if looks_like_path else app_candidates(roots, args.target)
-    report = {"requested": args.target, "read_only": True, "searched_roots": [] if supplied.exists() or looks_like_path else [str(p) for p in roots], "status": "not_found", "candidates": []}
+def resolve(target: str, search_roots=(), sha256=False) -> dict:
+    explicit = os.path.isabs(target) or os.sep in target or target.startswith((".", "~"))
+    roots = [Path(p).expanduser() for p in search_roots] or [
+        Path("/Applications"), Path.home() / "Applications", Path("/System/Applications")]
+    if explicit:
+        supplied = Path(target).expanduser()
+        candidates, exact = ([supplied] if supplied.exists() else []), True
+    else:
+        # Bare names always mean an app. Use ./name to select a local file.
+        candidates, exact = app_candidates(roots, target)
+    report = {"requested": target, "read_only": True,
+              "searched_roots": [] if explicit else list(map(str, roots)),
+              "status": "not_found", "candidates": []}
     if candidates:
         report["status"] = "resolved" if len(candidates) == 1 else "ambiguous"
+        if not exact:
+            report["status"] = "ambiguous"
+            report["reason"] = "Only approximate matches. Confirm a specific path."
+        if report["status"] == "ambiguous":
+            report["candidates"] = [{"path": str(p.absolute())} for p in candidates]
+            return report
         for candidate in candidates:
             try:
-                report["candidates"].append(describe(candidate, args.sha256))
+                report["candidates"].append(describe(candidate, sha256))
             except (OSError, ValueError, plistlib.InvalidFileException, ExpatError, RuntimeError) as error:
                 report["candidates"].append({"path": str(candidate), "error": str(error)})
                 if len(candidates) == 1:
                     report["status"] = "unreadable"
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", help="App name or explicit local path (use ./ for a relative filename)")
+    parser.add_argument("--search-root", action="append", default=[])
+    parser.add_argument("--sha256", action="store_true")
+    args = parser.parse_args()
+    report = resolve(args.target, args.search_root, args.sha256)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["status"] == "resolved" else 2
 

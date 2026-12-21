@@ -1,6 +1,6 @@
 interface:
   display_name: "REAPF · Pandit Floki"
-  short_description: "Pandit Floki's app investigation workflow"
-  default_prompt: "Use $reapf to investigate this app, select the necessary installed tools, and save an evidence-backed report."
+  short_description: "Trace app features and compare builds in chat"
+  default_prompt: "Use $reapf to explain this feature in chat, cite the relevant files and save a resumable case."
 policy:
   allow_implicit_invocation: true

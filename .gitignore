@@ -10,3 +10,7 @@ work/
 profiles/
 captures/
 *.log
+local.json
+.reapf-backups/
+.agents/
+.reapf-cache/
